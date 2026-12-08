@@ -67,6 +67,30 @@ def current_sections(conn, branch, locale):
             SELECT 1 FROM guide_documents newer WHERE newer.branch=d.branch
             AND newer.locale=d.locale AND newer.path=d.path AND newer.id>d.id
         )
-        ORDER BY d.path,s.fragment LIMIT 500
+        ORDER BY d.path,s.fragment LIMIT 5000
         """, (branch, locale),
     ).fetchall()
+
+
+def content_occurrences(conn, content_sha256):
+    """Every stored section carrying one body digest: all paths, revisions, branches."""
+    return conn.execute(
+        SECTION_QUERY + " WHERE s.passage_sha256=%s ORDER BY d.branch,d.locale,d.path,d.source_revision,s.id",
+        (content_sha256,),
+    ).fetchall()
+
+
+def content_occurrences_for_keys(conn, content_sha256es):
+    """Batch version of :func:`content_occurrences`, grouped by body digest."""
+    keys = sorted(set(content_sha256es))
+    if not keys:
+        return {}
+    rows = conn.execute(
+        SECTION_QUERY + " WHERE s.passage_sha256 = ANY(%s) "
+        "ORDER BY s.passage_sha256,d.branch,d.locale,d.path,d.source_revision,s.id",
+        (keys,),
+    ).fetchall()
+    grouped: dict[str, list] = {}
+    for row in rows:
+        grouped.setdefault(row["passage_sha256"], []).append(row)
+    return grouped

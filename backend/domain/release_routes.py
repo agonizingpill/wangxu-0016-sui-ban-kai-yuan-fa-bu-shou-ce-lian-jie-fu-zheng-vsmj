@@ -3,7 +3,7 @@ from fastapi import APIRouter, Depends
 
 from core.access import allow
 from core.db import transaction
-from domain import release_manifest, release_register, retired_links
+from domain import checklist, release_manifest, release_register, retired_links
 from domain.contracts import ReleaseInput, RetiredLinkInput
 
 router = APIRouter(tags=["发布冻结"])
@@ -45,3 +45,23 @@ def finalize(release_code: str, actor=Depends(allow("admin"))):
 def manifest(release_code: str, _actor=Depends(allow())):
     with transaction() as conn:
         return release_manifest.retrieve(conn, release_code)
+
+
+@router.get("/releases/{release_code}/checklist")
+def checklist_view(release_code: str, _actor=Depends(allow())):
+    """Whole-release re-verification checklist with one seat per distinct body."""
+    with transaction() as conn:
+        return checklist.build_for_release(conn, release_code)
+
+
+@router.post("/releases/{release_code}/checklist")
+def checklist_build(release_code: str, _actor=Depends(allow())):
+    """Recompute the same deduplicated checklist; retries add no seats."""
+    with transaction() as conn:
+        return checklist.build_for_release(conn, release_code)
+
+
+@router.post("/releases/{release_code}/checklist-jobs", status_code=202)
+def checklist_job(release_code: str, _actor=Depends(allow("operator", "admin"))):
+    with transaction() as conn:
+        return checklist.request_job(conn, release_code)

@@ -32,7 +32,9 @@ def publish(conn, release_code, actor):
             "source": link["old_path"] + "#" + link["old_fragment"],
             "target": section["path"] + "#" + section["fragment"],
             "locale": link["locale"], "source_revision": section["source_revision"],
-            "document_sha256": section["document_sha256"], "anchor_line": section["confirmed_line"],
+            "document_sha256": section["document_sha256"],
+            "content_sha256": section["passage_sha256"],
+            "anchor_line": section["confirmed_line"],
             "witness_export": section["export_ref"], "witness_by": section["checked_by"],
             "ranking_job": approval["ranking_job"], "confirmed_by": approval["confirmed_by"],
         })

@@ -17,10 +17,7 @@ def confirm(conn, link_code, approval, actor):
     if not job or job["kind"] != "rank_handbook_passages" or job["status"] != "succeeded":
         raise DomainError(409, "A succeeded shortlist job is required")
     result = job["result"]
-    if result["link_code"] != link_code or not any(
-        candidate["section_id"] == section["id"] and candidate["document_sha256"] == section["document_sha256"]
-        for candidate in result["candidates"]
-    ):
+    if result["link_code"] != link_code or not job_covers_section(result, section):
         raise DomainError(409, "This verified anchor was outside the retired link's shortlist")
 
     return conn.execute(
@@ -38,3 +35,32 @@ def confirm(conn, link_code, approval, actor):
 
 def selected(conn, link_code):
     return conn.execute("SELECT * FROM link_substitutions WHERE link_code=%s", (link_code,)).fetchone()
+
+
+def selected_map(conn, release_code):
+    """All confirmations of a release keyed by retired link code (checklist view)."""
+    rows = conn.execute(
+        """
+        SELECT s.* FROM link_substitutions s
+        JOIN retired_links l ON l.code=s.link_code
+        WHERE l.release_code=%s
+        """, (release_code,),
+    ).fetchall()
+    return {row["link_code"]: row for row in rows}
+
+
+def job_covers_section(result, section):
+    """A section is shortlisted when it is a seat primary or any grouped occurrence.
+
+    Seats collapse identical bodies, so the maintainer may confirm either the
+    representative landing or one of the other path/version occurrences.
+    """
+    for seat in result.get("candidates", []):
+        coordinates = [(seat.get("section_id"), seat.get("document_sha256"))]
+        coordinates.extend(
+            (occurrence.get("section_id"), occurrence.get("document_sha256"))
+            for occurrence in seat.get("occurrences", [])
+        )
+        if (section["id"], section["document_sha256"]) in coordinates:
+            return True
+    return False

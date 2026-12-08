@@ -1,8 +1,9 @@
 """Manage branch registration, offline guide exports and anchor attestations."""
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Path
 
 from core.access import allow
 from core.db import transaction
+from core.errors import DomainError
 from domain import anchor_attestations, branch_registry, guide_index
 from domain.contracts import AnchorProof, BranchInput, GuideInput, Locale
 
@@ -20,6 +21,19 @@ def passages(branch: str, locale: Locale, _actor=Depends(allow())):
     with transaction() as conn:
         branch_registry.find_branch(conn, branch)
         return {"passages": guide_index.current_sections(conn, branch, locale)}
+
+
+@router.get("/content/{content_sha256}/occurrences")
+def content_occurrences(
+    content_sha256: str = Path(pattern=r"^[0-9a-f]{64}$"),
+    _actor=Depends(allow()),
+):
+    """Trace every path and revision that publishes one exact passage body."""
+    with transaction() as conn:
+        rows = guide_index.content_occurrences(conn, content_sha256)
+    if not rows:
+        raise DomainError(404, "No guide passage with this content digest")
+    return {"content_sha256": content_sha256, "count": len(rows), "occurrences": rows}
 
 
 @router.post("/guide-exports", status_code=201)
